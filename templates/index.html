@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Song Enhancer — Powered by Claude</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:          #08080f;
+      --surface:     #11111c;
+      --surface2:    #18182a;
+      --surface3:    #1e1e32;
+      --border:      #27273d;
+      --primary:     #7c3aed;
+      --primary-dim: rgba(124,58,237,.25);
+      --accent:      #06b6d4;
+      --accent-dim:  rgba(6,182,212,.2);
+      --success:     #10b981;
+      --warn:        #f59e0b;
+      --danger:      #ef4444;
+      --text:        #e2e8f0;
+      --text-dim:    #94a3b8;
+      --text-muted:  #4a5568;
+      --radius:      .75rem;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: linear-gradient(135deg, #120a24 0%, #0a0a1e 60%, #08121e 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .header-logo { font-size: 2rem; filter: drop-shadow(0 0 8px #7c3aed88); }
+    .header h1 {
+      font-size: 1.4rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #a78bfa, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .header p { font-size: .78rem; color: var(--text-muted); margin-top: .15rem; }
+
+    /* ── Progress strip ── */
+    .progress {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: .75rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      overflow-x: auto;
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: .45rem;
+      padding: .4rem .75rem;
+      border-radius: .5rem;
+      flex: 1;
+      min-width: 100px;
+      transition: all .3s;
+    }
+    .step-num {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: var(--surface2);
+      border: 2px solid var(--border);
+      display: flex; align-items: center; justify-content: center;
+      font-size: .72rem; font-weight: 700;
+      flex-shrink: 0;
+      transition: all .3s;
+    }
+    .step-lbl {
+      font-size: .76rem; color: var(--text-muted); font-weight: 500;
+      white-space: nowrap; transition: color .3s;
+    }
+    .step.active .step-num  { background: var(--primary); border-color: var(--primary); color: #fff; box-shadow: 0 0 12px var(--primary-dim); }
+    .step.active .step-lbl  { color: var(--text); }
+    .step.done   .step-num  { background: var(--success); border-color: var(--success); color: #fff; }
+    .step.done   .step-lbl  { color: var(--text-dim); }
+    .step-sep { color: var(--border); font-size: 1.1rem; flex-shrink: 0; padding: 0 .1rem; }
+
+    /* ── Layout ── */
+    .main { max-width: 960px; margin: 0 auto; padding: 1.75rem 1.5rem; }
+    .page { display: none; animation: fadeUp .3s ease; }
+    .page.active { display: block; }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Card ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+    }
+    .card-title {
+      font-size: .95rem; font-weight: 700;
+      margin-bottom: 1rem;
+      display: flex; align-items: center; gap: .5rem;
+    }
+
+    /* ── Upload zone ── */
+    .upload-zone {
+      border: 2px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 3rem 2rem;
+      text-align: center;
+      cursor: pointer;
+      transition: all .25s;
+      position: relative;
+    }
+    .upload-zone:hover, .upload-zone.over {
+      border-color: var(--primary);
+      background: var(--primary-dim);
+    }
+    .upload-zone input[type=file] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .upload-icon { font-size: 3.5rem; margin-bottom: .75rem; }
+    .upload-zone h2 { font-size: 1.2rem; margin-bottom: .4rem; }
+    .upload-zone p  { color: var(--text-dim); font-size: .85rem; }
+    .upload-zone .hint { color: var(--primary); font-size: .82rem; margin-top: .6rem; font-weight: 600; }
+
+    /* ── Buttons ── */
+    .btn {
+      padding: .65rem 1.35rem;
+      border-radius: .5rem; border: none;
+      cursor: pointer; font-size: .88rem; font-weight: 600;
+      transition: all .2s;
+      display: inline-flex; align-items: center; gap: .4rem;
+      white-space: nowrap;
+    }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none !important; box-shadow: none !important; }
+    .btn-primary { background: linear-gradient(135deg, #7c3aed, #5b21b6); color: #fff; }
+    .btn-primary:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 14px var(--primary-dim); }
+    .btn-secondary { background: var(--surface2); color: var(--text-dim); border: 1px solid var(--border); }
+    .btn-secondary:not(:disabled):hover { border-color: var(--primary); color: var(--text); }
+    .btn-accent { background: linear-gradient(135deg, #06b6d4, #0891b2); color: #fff; }
+    .btn-accent:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 4px 14px var(--accent-dim); }
+    .btn-success { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+    .action-bar { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; margin-top: 1rem; }
+
+    /* ── Form ── */
+    label { display: block; font-size: .8rem; color: var(--text-dim); margin-bottom: .35rem; font-weight: 500; }
+    textarea, input[type=text], select {
+      width: 100%;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: .5rem; color: var(--text);
+      padding: .65rem .9rem; font-size: .88rem; font-family: inherit;
+      resize: vertical; outline: none; transition: border-color .2s;
+    }
+    textarea:focus, input[type=text]:focus { border-color: var(--primary); }
+    textarea { line-height: 1.6; }
+
+    /* ── Status banners ── */
+    .status {
+      display: flex; align-items: center; gap: .6rem;
+      padding: .7rem 1rem; border-radius: .5rem;
+      font-size: .84rem; margin-bottom: .85rem;
+    }
+    .status.info    { background: rgba(6,182,212,.08);   border: 1px solid rgba(6,182,212,.2);   color: var(--accent); }
+    .status.success { background: rgba(16,185,129,.08);  border: 1px solid rgba(16,185,129,.2);  color: var(--success); }
+    .status.warn    { background: rgba(245,158,11,.08);  border: 1px solid rgba(245,158,11,.2);  color: var(--warn); }
+    .status.error   { background: rgba(239,68,68,.08);   border: 1px solid rgba(239,68,68,.2);   color: var(--danger); }
+
+    /* ── File info bar ── */
+    .file-bar {
+      display: flex; align-items: center; gap: .9rem;
+      padding: .9rem 1.1rem;
+      background: rgba(124,58,237,.08);
+      border: 1px solid rgba(124,58,237,.2);
+      border-radius: var(--radius);
+      margin-bottom: 1rem;
+    }
+    .file-bar-icon { font-size: 1.8rem; }
+    .file-bar h3   { font-size: .95rem; font-weight: 700; }
+    .file-bar p    { font-size: .78rem; color: var(--text-muted); }
+
+    /* ── Metadata grid ── */
+    .meta-grid {
+      display: flex; flex-wrap: wrap; gap: .6rem; margin-bottom: 1rem;
+    }
+    .meta-pill {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: .4rem; padding: .4rem .75rem;
+    }
+    .meta-pill .k { font-size: .66rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); margin-bottom: .15rem; }
+    .meta-pill .v { font-size: .85rem; font-weight: 700; }
+
+    /* ── Style chips ── */
+    .chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: .75rem; }
+    .chip {
+      padding: .3rem .8rem; border-radius: 2rem;
+      border: 1px solid var(--border); background: var(--surface2);
+      color: var(--text-dim); font-size: .78rem; cursor: pointer;
+      transition: all .2s; user-select: none;
+    }
+    .chip:hover   { border-color: var(--primary); color: var(--text); }
+    .chip.sel     { border-color: var(--primary); color: var(--text); background: var(--primary-dim); }
+
+    /* ── AI output box ── */
+    .ai-box {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.25rem 1.4rem;
+      min-height: 180px; font-size: .87rem; line-height: 1.75;
+      overflow-y: auto;
+    }
+    .ai-box h2  { font-size: 1rem;  color: #a78bfa; margin: .9rem 0 .4rem; }
+    .ai-box h2:first-child { margin-top: 0; }
+    .ai-box h3  { font-size: .9rem; color: var(--accent); margin: .7rem 0 .3rem; }
+    .ai-box ul  { padding-left: 1.3rem; margin: .4rem 0; }
+    .ai-box li  { margin-bottom: .25rem; }
+    .ai-box p   { margin-bottom: .65rem; }
+    .ai-box code { background: rgba(255,255,255,.06); padding: .1rem .3rem; border-radius: .2rem; font-family: monospace; font-size: .83rem; }
+    .ai-box pre  {
+      background: rgba(0,0,0,.35); border: 1px solid var(--border);
+      border-radius: .5rem; padding: .9rem 1rem;
+      overflow-x: auto; margin: .6rem 0; white-space: pre-wrap;
+    }
+    .ai-box pre code { background: none; padding: 0; }
+
+    /* ── Streaming cursor ── */
+    .cursor {
+      display: inline-block; width: 2px; height: 1em;
+      background: var(--primary); border-radius: 1px;
+      animation: blink 1s infinite; vertical-align: text-bottom;
+    }
+    @keyframes blink { 0%,49%{opacity:1} 50%,100%{opacity:0} }
+
+    /* ── Spinner ── */
+    .spin {
+      display: inline-block; width: 18px; height: 18px;
+      border: 2px solid var(--border); border-top-color: var(--primary);
+      border-radius: 50%; animation: rot .7s linear infinite; flex-shrink: 0;
+    }
+    @keyframes rot { to { transform: rotate(360deg); } }
+
+    /* ── Waveform ── */
+    .wave { display: flex; align-items: center; gap: 3px; height: 28px; }
+    .wbar {
+      width: 3px; background: var(--primary); border-radius: 2px;
+      animation: wv 1.1s ease-in-out infinite;
+    }
+    .wbar:nth-child(1){height:55%;animation-delay:0s}
+    .wbar:nth-child(2){height:80%;animation-delay:.1s}
+    .wbar:nth-child(3){height:100%;animation-delay:.2s}
+    .wbar:nth-child(4){height:65%;animation-delay:.3s}
+    .wbar:nth-child(5){height:45%;animation-delay:.4s}
+    .wbar:nth-child(6){height:85%;animation-delay:.15s}
+    .wbar:nth-child(7){height:60%;animation-delay:.05s}
+    @keyframes wv { 0%,100%{transform:scaleY(.4)} 50%{transform:scaleY(1)} }
+    .wave.paused .wbar { animation: none; transform: scaleY(.4); }
+
+    /* ── Split view ── */
+    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+    .split-label { font-size: .8rem; font-weight: 700; color: var(--text-dim); margin-bottom: .5rem; display: flex; align-items: center; gap: .4rem; }
+
+    /* ── Badge ── */
+    .badge {
+      display: inline-flex; align-items: center; gap: .3rem;
+      padding: .18rem .55rem; border-radius: 1rem;
+      font-size: .7rem; font-weight: 700;
+      background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.25); color: var(--warn);
+    }
+
+    /* ── Feedback history ── */
+    .history-item {
+      border-left: 3px solid var(--primary);
+      padding: .5rem .75rem; margin-bottom: .6rem;
+      background: var(--surface3); border-radius: 0 .4rem .4rem 0;
+      font-size: .82rem; color: var(--text-dim);
+    }
+
+    /* ── Final card glow ── */
+    .final-glow {
+      border-color: rgba(124,58,237,.4);
+      box-shadow: 0 0 30px rgba(124,58,237,.12);
+    }
+
+    /* ── Toast ── */
+    #toast {
+      position: fixed; bottom: 1.75rem; right: 1.75rem;
+      background: var(--surface); border: 1px solid var(--primary);
+      color: var(--text); padding: .65rem 1.1rem;
+      border-radius: .5rem; font-size: .85rem;
+      z-index: 999; pointer-events: none;
+      opacity: 0; transform: translateY(10px);
+      transition: all .25s;
+    }
+    #toast.show { opacity: 1; transform: translateY(0); }
+
+    /* ── Responsive ── */
+    @media (max-width: 680px) {
+      .split { grid-template-columns: 1fr; }
+      .step-lbl { display: none; }
+      .main { padding: 1rem; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-logo">🎵</div>
+  <div>
+    <h1>AI Song Enhancer</h1>
+    <p>Powered by Claude Opus 4.6 · Adaptive Thinking · Lyric Rewriting · Music Enhancement</p>
+  </div>
+</div>
+
+<!-- Progress bar -->
+<div class="progress">
+  <div class="step active" id="step1"><div class="step-num">1</div><div class="step-lbl">Upload</div></div>
+  <div class="step-sep">›</div>
+  <div class="step" id="step2"><div class="step-num">2</div><div class="step-lbl">Analyze</div></div>
+  <div class="step-sep">›</div>
+  <div class="step" id="step3"><div class="step-num">3</div><div class="step-lbl">AI Enhance</div></div>
+  <div class="step-sep">›</div>
+  <div class="step" id="step4"><div class="step-num">4</div><div class="step-lbl">Feedback Loop</div></div>
+  <div class="step-sep">›</div>
+  <div class="step" id="step5"><div class="step-num">5</div><div class="step-lbl">Final Song</div></div>
+</div>
+
+<!-- Pages -->
+<div class="main">
+
+  <!-- ═══════════════════════ PAGE 1 — UPLOAD ═══════════════════════ -->
+  <div class="page active" id="page1">
+    <div class="card">
+      <div class="card-title">🎤 Upload Your Song</div>
+      <div class="upload-zone" id="uploadZone">
+        <input type="file" id="fileInput" accept=".mp3,.wav,.m4a,.ogg,.flac,.aac,.wma,.opus">
+        <div class="upload-icon">🎵</div>
+        <h2>Drop your audio file here</h2>
+        <p>Supports MP3, WAV, M4A, FLAC, OGG, AAC, WMA, OPUS — up to 50 MB</p>
+        <p class="hint">Click or drag &amp; drop to upload</p>
+      </div>
+    </div>
+
+    <div id="p1Status"></div>
+
+    <div id="p1Result" style="display:none">
+      <div class="file-bar">
+        <div class="file-bar-icon">🎵</div>
+        <div style="flex:1">
+          <h3 id="p1Name">—</h3>
+          <p id="p1Sub">—</p>
+        </div>
+        <div class="wave paused" id="p1Wave">
+          <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+          <div class="wbar"></div><div class="wbar"></div><div class="wbar"></div>
+          <div class="wbar"></div>
+        </div>
+      </div>
+
+      <div id="p1Meta" class="meta-grid"></div>
+
+      <button class="btn btn-primary" onclick="gotoAnalysis()">🔍 Analyze Song →</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ PAGE 2 — ANALYZE ═══════════════════════ -->
+  <div class="page" id="page2">
+    <div id="p2FileBar"></div>
+
+    <div class="card">
+      <div class="card-title">📝 Song Lyrics</div>
+      <div id="p2TxStatus"></div>
+      <label>Lyrics <span style="color:var(--text-muted)">(auto-transcribed or paste manually)</span></label>
+      <textarea id="lyricsInput" rows="13"
+        placeholder="Verse 1:&#10;...&#10;&#10;Chorus:&#10;...&#10;&#10;Verse 2:&#10;..."></textarea>
+    </div>
+
+    <div class="card">
+      <div class="card-title">🎨 Enhancement Style</div>
+      <label>Quick styles — click to apply</label>
+      <div class="chips" id="styleChips">
+        <div class="chip" data-style="More emotional and heartfelt">💔 Emotional</div>
+        <div class="chip" data-style="More poetic with vivid imagery">🌊 Poetic</div>
+        <div class="chip" data-style="Upbeat and energetic">⚡ Energetic</div>
+        <div class="chip" data-style="Darker and melancholic">🌑 Dark</div>
+        <div class="chip" data-style="Romantic and intimate">🌹 Romantic</div>
+        <div class="chip" data-style="Strong narrative storytelling">📖 Narrative</div>
+        <div class="chip" data-style="Commercial pop polish">✨ Pop</div>
+        <div class="chip" data-style="Hip-hop flow and rhythm">🎤 Hip-Hop</div>
+        <div class="chip" data-style="Soulful R&B feeling">🎷 R&B</div>
+        <div class="chip" data-style="Cinematic and epic">🎬 Cinematic</div>
+      </div>
+      <label>Or describe what you want</label>
+      <input type="text" id="styleInput" placeholder="e.g. More confident, stronger hook, darker imagery...">
+    </div>
+
+    <div class="action-bar">
+      <button class="btn btn-secondary" onclick="setPage(1)">← Back</button>
+      <button class="btn btn-primary" id="enhanceBtn" onclick="startEnhancement()">
+        ✨ Enhance with Claude AI →
+      </button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ PAGE 3 — ENHANCEMENT ═══════════════════════ -->
+  <div class="page" id="page3">
+    <div id="p3SpinBanner" class="status info" style="display:none">
+      <div class="spin"></div>
+      <span>Claude is thinking and enhancing your lyrics — this may take 20–40 s…</span>
+    </div>
+
+    <div class="split">
+      <div>
+        <div class="split-label">📄 Original Lyrics</div>
+        <div class="ai-box" id="p3Original" style="font-family:monospace;white-space:pre-wrap;font-size:.82rem;color:var(--text-dim)"></div>
+      </div>
+      <div>
+        <div class="split-label">
+          ✨ Enhanced by Claude
+          <span id="p3Badge" class="badge" style="display:none">v1</span>
+        </div>
+        <div class="ai-box" id="p3Enhanced" style="color:var(--text-muted)">Waiting for Claude…</div>
+      </div>
+    </div>
+
+    <div class="action-bar" id="p3Actions" style="display:none">
+      <button class="btn btn-secondary" onclick="setPage(2)">← Back</button>
+      <button class="btn btn-secondary" onclick="copyText(state.enhanced)">📋 Copy</button>
+      <button class="btn btn-secondary" onclick="downloadMd(state.enhanced,'enhanced-lyrics')">⬇ Download</button>
+      <button class="btn btn-accent"    onclick="gotoFeedback()">🔄 Refine with Feedback →</button>
+      <button class="btn btn-success"   onclick="gotoFinal()">✅ Finalize →</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ PAGE 4 — FEEDBACK LOOP ═══════════════════════ -->
+  <div class="page" id="page4">
+
+    <div class="card">
+      <div class="card-title">
+        🔄 Feedback &amp; Refinement
+        <span id="p4Badge" class="badge">Iteration 1</span>
+      </div>
+
+      <label>Current version (scroll to review)</label>
+      <div class="ai-box" id="p4Preview" style="max-height:240px;overflow-y:auto;margin-bottom:1rem"></div>
+
+      <div id="p4History"></div>
+
+      <label>Your feedback for Claude</label>
+      <textarea id="feedbackInput" rows="4"
+        placeholder="Tell Claude exactly what to change:&#10;• Make the chorus more powerful and anthemic&#10;• Rewrite verse 2 — it feels forced&#10;• Add a bridge section about redemption&#10;• Use more specific imagery in verse 1&#10;• Change the tone to be more confident"></textarea>
+
+      <div class="action-bar">
+        <button class="btn btn-secondary" onclick="setPage(3)">← Back</button>
+        <button class="btn btn-primary" id="refineBtn" onclick="submitFeedback()">🎯 Refine →</button>
+      </div>
+    </div>
+
+    <div id="p4SpinBanner" class="status info" style="display:none">
+      <div class="spin"></div><span>Claude is refining based on your feedback…</span>
+    </div>
+
+    <div id="p4RefinedBlock" style="display:none">
+      <div class="split-label" style="margin:.25rem 0 .5rem">✨ Refined Version</div>
+      <div class="ai-box" id="p4Refined"></div>
+      <div class="action-bar">
+        <button class="btn btn-secondary" onclick="copyText(state.enhanced)">📋 Copy</button>
+        <button class="btn btn-accent"    onclick="iterateAgain()">🔄 Another Round</button>
+        <button class="btn btn-success"   onclick="gotoFinal()">✅ Finalize →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════ PAGE 5 — FINAL ═══════════════════════ -->
+  <div class="page" id="page5">
+    <div class="status success" style="margin-bottom:1.25rem">
+      🎉 Your enhanced song is ready!
+    </div>
+
+    <div class="card final-glow">
+      <div class="card-title">🎵 Final Enhanced Song</div>
+      <div class="ai-box" id="p5Final"></div>
+      <div class="action-bar" style="margin-top:1.25rem">
+        <button class="btn btn-primary"   onclick="copyText(state.enhanced)">📋 Copy Lyrics</button>
+        <button class="btn btn-accent"    onclick="downloadMd(state.enhanced,'final-song')">⬇ Download .md</button>
+        <button class="btn btn-secondary" onclick="startOver()">🎵 Enhance Another Song</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-top:.5rem">
+      <div class="card-title">🚀 What's Next?</div>
+      <ul style="color:var(--text-dim);font-size:.88rem;padding-left:1.4rem;line-height:2.1">
+        <li>Record with your newly enhanced lyrics</li>
+        <li>Share the file with your producer or band</li>
+        <li>Use the Production Direction notes as a brief for your mix engineer</li>
+        <li>Come back for another round of refinement anytime</li>
+      </ul>
+    </div>
+  </div>
+
+</div><!-- .main -->
+
+<div id="toast"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const state = {
+  filename: null,
+  originalName: null,
+  metadata: {},
+  lyrics: '',
+  style: '',
+  sessionId: null,
+  enhanced: '',
+  iteration: 0,
+  feedbackHistory: [],
+};
+
+// ── Markdown ───────────────────────────────────────────────────────────────
+marked.setOptions({ breaks: true, gfm: true });
+const md = t => marked.parse(t || '');
+
+// ── Page navigation ────────────────────────────────────────────────────────
+function setPage(n) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById('page' + n).classList.add('active');
+  for (let i = 1; i <= 5; i++) {
+    const s = document.getElementById('step' + i);
+    s.classList.remove('active','done');
+    if (i < n)      s.classList.add('done');
+    else if (i === n) s.classList.add('active');
+  }
+  window.scrollTo(0, 0);
+}
+
+// ── Upload ─────────────────────────────────────────────────────────────────
+const uploadZone = document.getElementById('uploadZone');
+const fileInput  = document.getElementById('fileInput');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('over');
+  if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function statusHtml(type, msg) {
+  return `<div class="status ${type}">${msg}</div>`;
+}
+function setStatus(id, type, msg) {
+  document.getElementById(id).innerHTML = statusHtml(type, msg);
+}
+
+async function handleFile(file) {
+  const fd = new FormData();
+  fd.append('audio', file);
+  setStatus('p1Status','info','<div class="spin"></div> Uploading…');
+
+  try {
+    const r = await fetch('/api/upload', { method: 'POST', body: fd });
+    const d = await r.json();
+    if (!d.success) { setStatus('p1Status','error','❌ ' + (d.error || 'Upload failed')); return; }
+
+    state.filename    = d.filename;
+    state.originalName = d.original_name;
+    state.metadata    = d.metadata || {};
+
+    document.getElementById('p1Status').innerHTML = '';
+    document.getElementById('p1Name').textContent = state.originalName;
+
+    const m = state.metadata;
+    const parts = [m.artist, m.album, m.duration ? fmtDur(m.duration) : null].filter(Boolean);
+    document.getElementById('p1Sub').textContent = parts.join(' · ') || 'Audio file';
+
+    // Meta pills
+    const pills = { Title: m.title, Artist: m.artist, Album: m.album, Genre: m.genre,
+      Duration: m.duration ? fmtDur(m.duration) : null,
+      Bitrate: m.bitrate ? Math.round(m.bitrate/1000)+' kbps' : null };
+    document.getElementById('p1Meta').innerHTML = Object.entries(pills)
+      .filter(([,v]) => v)
+      .map(([k,v]) => `<div class="meta-pill"><div class="k">${k}</div><div class="v">${v}</div></div>`)
+      .join('');
+
+    document.getElementById('p1Wave').classList.remove('paused');
+    document.getElementById('p1Result').style.display = 'block';
+
+  } catch(e) { setStatus('p1Status','error','❌ Network error: ' + e.message); }
+}
+
+function fmtDur(s) {
+  const m = Math.floor(s/60), sec = Math.floor(s%60);
+  return `${m}:${sec.toString().padStart(2,'0')}`;
+}
+
+// ── Analysis (page 2) ──────────────────────────────────────────────────────
+async function gotoAnalysis() {
+  setPage(2);
+
+  const m = state.metadata;
+  const parts = [m.artist, m.duration ? fmtDur(m.duration) : null].filter(Boolean);
+  document.getElementById('p2FileBar').innerHTML = `
+    <div class="file-bar" style="margin-bottom:1rem">
+      <div class="file-bar-icon">🎵</div>
+      <div><h3>${state.originalName}</h3><p>${parts.join(' · ') || 'Audio file'}</p></div>
+    </div>`;
+
+  setStatus('p2TxStatus','info','<div class="spin"></div> Transcribing lyrics with Whisper…');
+
+  try {
+    const r = await fetch('/api/transcribe', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ filename: state.filename })
+    });
+    const d = await r.json();
+    if (d.success && d.lyrics) {
+      document.getElementById('lyricsInput').value = d.lyrics;
+      setStatus('p2TxStatus','success','✅ Lyrics auto-transcribed by Whisper. Review and edit if needed.');
+    } else {
+      setStatus('p2TxStatus','warn','⚠️ ' + (d.message || 'Please paste lyrics manually.'));
+    }
+  } catch(e) {
+    setStatus('p2TxStatus','warn','⚠️ Transcription unavailable. Please paste lyrics manually.');
+  }
+}
+
+// Style chips
+document.getElementById('styleChips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('sel'));
+  chip.classList.add('sel');
+  document.getElementById('styleInput').value = chip.dataset.style;
+});
+
+// ── Enhancement (page 3) ───────────────────────────────────────────────────
+async function startEnhancement() {
+  const lyrics = document.getElementById('lyricsInput').value.trim();
+  if (!lyrics) { setStatus('p2TxStatus','error','❌ Please enter the song lyrics first.'); return; }
+
+  state.lyrics   = lyrics;
+  state.style    = document.getElementById('styleInput').value.trim();
+  state.enhanced = '';
+  state.iteration = 0;
+  state.feedbackHistory = [];
+
+  setPage(3);
+  document.getElementById('p3Original').textContent  = lyrics;
+  document.getElementById('p3Enhanced').innerHTML    = '<span style="color:var(--text-muted)">Waiting for Claude…</span>';
+  document.getElementById('p3SpinBanner').style.display = 'flex';
+  document.getElementById('p3Actions').style.display    = 'none';
+  document.getElementById('p3Badge').style.display      = 'none';
+  document.getElementById('enhanceBtn').disabled = true;
+
+  let buf = '';
+  const outEl = document.getElementById('p3Enhanced');
+
+  try {
+    const res = await fetch('/api/enhance', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        lyrics: lyrics, metadata: state.metadata,
+        style: state.style, session_id: state.sessionId
+      })
+    });
+
+    outEl.innerHTML = '<span class="cursor"></span>';
+    const reader = res.body.getReader();
+    const dec    = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (const line of dec.decode(value).split('\n')) {
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const ev = JSON.parse(line.slice(6));
+          if (ev.text) {
+            buf += ev.text;
+            outEl.innerHTML = md(buf) + '<span class="cursor"></span>';
+            outEl.scrollTop = outEl.scrollHeight;
+          }
+          if (ev.done) {
+            state.sessionId = ev.session_id;
+            state.enhanced  = buf;
+            state.iteration = 1;
+            outEl.innerHTML = md(buf);
+            document.getElementById('p3SpinBanner').style.display = 'none';
+            document.getElementById('p3Actions').style.display    = 'flex';
+            const badge = document.getElementById('p3Badge');
+            badge.style.display = 'inline-flex';
+            badge.textContent   = 'v1';
+          }
+          if (ev.error) {
+            document.getElementById('p3SpinBanner').style.display = 'none';
+            outEl.innerHTML = statusHtml('error','❌ Claude error: ' + ev.error);
+          }
+        } catch(_) {}
+      }
+    }
+  } catch(e) {
+    document.getElementById('p3SpinBanner').style.display = 'none';
+    outEl.innerHTML = statusHtml('error','❌ ' + e.message);
+  } finally {
+    document.getElementById('enhanceBtn').disabled = false;
+  }
+}
+
+// ── Feedback loop (page 4) ─────────────────────────────────────────────────
+function gotoFeedback() {
+  setPage(4);
+  renderFeedbackPage();
+}
+
+function renderFeedbackPage() {
+  document.getElementById('p4Preview').innerHTML   = md(state.enhanced);
+  document.getElementById('p4Badge').textContent   = `Iteration ${state.iteration}`;
+  document.getElementById('p4RefinedBlock').style.display = 'none';
+  document.getElementById('p4SpinBanner').style.display   = 'none';
+  document.getElementById('feedbackInput').value   = '';
+
+  // History
+  const hist = document.getElementById('p4History');
+  hist.innerHTML = state.feedbackHistory.length
+    ? state.feedbackHistory.map(f => `<div class="history-item">💬 ${escHtml(f)}</div>`).join('')
+    : '';
+}
+
+async function submitFeedback() {
+  const fb = document.getElementById('feedbackInput').value.trim();
+  if (!fb) { toast('Please enter feedback first'); return; }
+
+  state.feedbackHistory.push(fb);
+  document.getElementById('refineBtn').disabled    = true;
+  document.getElementById('p4SpinBanner').style.display   = 'flex';
+  document.getElementById('p4RefinedBlock').style.display = 'block';
+
+  const outEl = document.getElementById('p4Refined');
+  outEl.innerHTML = '<span class="cursor"></span>';
+  let buf = '';
+
+  try {
+    const res = await fetch('/api/feedback', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ session_id: state.sessionId, feedback: fb })
+    });
+    const reader = res.body.getReader();
+    const dec    = new TextDecoder();
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      for (const line of dec.decode(value).split('\n')) {
+        if (!line.startsWith('data: ')) continue;
+        try {
+          const ev = JSON.parse(line.slice(6));
+          if (ev.text) {
+            buf += ev.text;
+            outEl.innerHTML = md(buf) + '<span class="cursor"></span>';
+            outEl.scrollTop = outEl.scrollHeight;
+          }
+          if (ev.done) {
+            state.enhanced  = buf;
+            state.iteration++;
+            outEl.innerHTML = md(buf);
+            document.getElementById('p4SpinBanner').style.display = 'none';
+            document.getElementById('p4Badge').textContent = `Iteration ${state.iteration}`;
+            document.getElementById('p4Preview').innerHTML = md(state.enhanced);
+          }
+          if (ev.error) {
+            document.getElementById('p4SpinBanner').style.display = 'none';
+            outEl.innerHTML = statusHtml('error','❌ ' + ev.error);
+          }
+        } catch(_) {}
+      }
+    }
+  } catch(e) {
+    document.getElementById('p4SpinBanner').style.display = 'none';
+    outEl.innerHTML = statusHtml('error','❌ ' + e.message);
+  } finally {
+    document.getElementById('refineBtn').disabled = false;
+  }
+}
+
+function iterateAgain() {
+  document.getElementById('p4RefinedBlock').style.display = 'none';
+  document.getElementById('p4Preview').innerHTML = md(state.enhanced);
+  document.getElementById('p4Badge').textContent = `Iteration ${state.iteration}`;
+  document.getElementById('feedbackInput').value = '';
+  renderFeedbackPage();
+  document.getElementById('feedbackInput').focus();
+}
+
+// ── Final (page 5) ─────────────────────────────────────────────────────────
+function gotoFinal() {
+  setPage(5);
+  document.getElementById('p5Final').innerHTML = md(state.enhanced);
+}
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function copyText(text) {
+  navigator.clipboard.writeText(text).then(() => toast('Copied to clipboard!'));
+}
+
+function downloadMd(text, base) {
+  const name = (state.metadata.title || state.originalName || base)
+    .replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9\-_ ]/g,'') || base;
+  const blob = new Blob([text], { type: 'text/plain' });
+  const url  = URL.createObjectURL(blob);
+  const a    = Object.assign(document.createElement('a'), { href: url, download: name+'.md' });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function startOver() {
+  Object.assign(state, {
+    filename: null, originalName: null, metadata: {}, lyrics: '',
+    style: '', sessionId: null, enhanced: '', iteration: 0, feedbackHistory: []
+  });
+  document.getElementById('p1Result').style.display   = 'none';
+  document.getElementById('p1Status').innerHTML       = '';
+  document.getElementById('lyricsInput').value        = '';
+  document.getElementById('styleInput').value         = '';
+  document.getElementById('fileInput').value          = '';
+  document.getElementById('p1Wave').classList.add('paused');
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('sel'));
+  setPage(1);
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+}
+</script>
+</body>
+</html>
